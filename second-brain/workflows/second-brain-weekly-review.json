@@ -1,0 +1,490 @@
+{
+  "name": "Second Brain - Weekly Review",
+  "nodes": [
+    {
+      "id": "schedule-trigger",
+      "name": "Sunday 6 PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [100, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * 0"
+            }
+          ]
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "calculate-week-range",
+      "name": "Calculate Week Range",
+      "type": "n8n-nodes-base.set",
+      "position": [320, 300],
+      "parameters": {
+        "mode": "manual",
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "week-start",
+              "name": "week_start",
+              "type": "string",
+              "value": "={{ $now.minus({days: 7}).startOf('day').toISO() }}"
+            },
+            {
+              "id": "week-end",
+              "name": "week_end",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            },
+            {
+              "id": "week-number",
+              "name": "week_number",
+              "type": "number",
+              "value": "={{ $now.weekNumber }}"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.4
+    },
+    {
+      "id": "get-week-log",
+      "name": "Get Week's Log Entries",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [540, 200],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "get-person-entries",
+      "name": "Get PERSON Entries",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [540, 400],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "PERSON"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "get-project-entries",
+      "name": "Get PROJECT Entries",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [540, 600],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "PROJECT"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "get-idea-entries",
+      "name": "Get IDEA Entries",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [540, 800],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "IDEA"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "filter-week-entries",
+      "name": "Filter This Week's Entries",
+      "type": "n8n-nodes-base.code",
+      "position": [760, 200],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Filter log entries from this week\nconst items = $input.all();\nconst weekStart = new Date($('Calculate Week Range').first().json.week_start);\nconst weekEnd = new Date($('Calculate Week Range').first().json.week_end);\n\nconst weekEntries = items.filter(item => {\n  const timestamp = new Date(item.json.Timestamp);\n  return timestamp >= weekStart && timestamp <= weekEnd;\n});\n\n// Calculate category breakdown\nconst categoryCount = {};\nlet needsReviewCount = 0;\n\nfor (const entry of weekEntries) {\n  const category = entry.json['Routed To'] || 'UNKNOWN';\n  categoryCount[category] = (categoryCount[category] || 0) + 1;\n  if (entry.json['Needs Review'] === 'true' || entry.json['Needs Review'] === true) {\n    needsReviewCount++;\n  }\n}\n\nconst categoryBreakdown = Object.entries(categoryCount)\n  .map(([cat, count]) => `${cat}: ${count}`)\n  .join(', ');\n\nreturn [{\n  json: {\n    entries: weekEntries.map(e => e.json),\n    total: weekEntries.length,\n    category_breakdown: categoryBreakdown,\n    needs_review_count: needsReviewCount\n  }\n}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "aggregate-person-week",
+      "name": "Filter PERSON This Week",
+      "type": "n8n-nodes-base.code",
+      "position": [760, 400],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst weekStart = new Date($('Calculate Week Range').first().json.week_start);\nconst weekEnd = new Date($('Calculate Week Range').first().json.week_end);\n\nconst weekEntries = items.filter(item => {\n  const timestamp = new Date(item.json.Timestamp);\n  return timestamp >= weekStart && timestamp <= weekEnd;\n});\n\nreturn [{ json: { person_entries: weekEntries.map(e => e.json) } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "aggregate-project-week",
+      "name": "Filter PROJECT This Week",
+      "type": "n8n-nodes-base.code",
+      "position": [760, 600],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst weekStart = new Date($('Calculate Week Range').first().json.week_start);\nconst weekEnd = new Date($('Calculate Week Range').first().json.week_end);\n\nconst weekEntries = items.filter(item => {\n  const timestamp = new Date(item.json.Timestamp);\n  return timestamp >= weekStart && timestamp <= weekEnd;\n});\n\nreturn [{ json: { project_entries: weekEntries.map(e => e.json) } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "aggregate-idea-week",
+      "name": "Filter IDEA This Week",
+      "type": "n8n-nodes-base.code",
+      "position": [760, 800],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst weekStart = new Date($('Calculate Week Range').first().json.week_start);\nconst weekEnd = new Date($('Calculate Week Range').first().json.week_end);\n\nconst weekEntries = items.filter(item => {\n  const timestamp = new Date(item.json.Timestamp);\n  return timestamp >= weekStart && timestamp <= weekEnd;\n});\n\nreturn [{ json: { idea_entries: weekEntries.map(e => e.json) } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "prepare-review-input",
+      "name": "Prepare Review Input",
+      "type": "n8n-nodes-base.code",
+      "position": [1200, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Aggregate all data for weekly review\nconst logData = $('Filter This Week\\'s Entries').first().json;\nconst personEntries = $('Filter PERSON This Week').first().json.person_entries || [];\nconst projectEntries = $('Filter PROJECT This Week').first().json.project_entries || [];\nconst ideaEntries = $('Filter IDEA This Week').first().json.idea_entries || [];\nconst weekNumber = $('Calculate Week Range').first().json.week_number;\n\n// Format all captures for the prompt\nconst allCaptures = logData.entries || [];\nconst capturesText = allCaptures.length > 0\n  ? allCaptures.map(e => `- [${e['Routed To']}] ${e['Summary']}`).join('\\n')\n  : 'No captures this week';\n\n// Format person entries\nconst personText = personEntries.length > 0\n  ? personEntries.map(e => `- ${e.Summary}`).join('\\n')\n  : 'None';\n\n// Format project entries  \nconst projectText = projectEntries.length > 0\n  ? projectEntries.map(e => `- ${e.Summary}${e['Next Action'] ? ' → ' + e['Next Action'] : ''}`).join('\\n')\n  : 'None';\n\n// Format idea entries\nconst ideaText = ideaEntries.length > 0\n  ? ideaEntries.map(e => `- ${e.Summary}`).join('\\n')\n  : 'None';\n\nreturn [{\n  json: {\n    week_number: weekNumber,\n    captures_text: capturesText,\n    person_text: personText,\n    project_text: projectText,\n    idea_text: ideaText,\n    total: logData.total,\n    category_breakdown: logData.category_breakdown,\n    needs_review_count: logData.needs_review_count,\n    person_count: personEntries.length,\n    project_count: projectEntries.length,\n    idea_count: ideaEntries.length\n  }\n}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "claude-model",
+      "name": "Claude Sonnet",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "position": [1420, 400],
+      "parameters": {
+        "model": "claude-sonnet-4-20250514",
+        "options": {
+          "maxTokensToSample": 1200,
+          "temperature": 0.7
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "id": "YOUR_ANTHROPIC_CREDENTIAL_ID",
+          "name": "Anthropic account"
+        }
+      },
+      "typeVersion": 1.3
+    },
+    {
+      "id": "generate-review",
+      "name": "Generate Weekly Review",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [1420, 300],
+      "parameters": {
+        "text": "Generate my weekly review for Week {{ $json.week_number }}.\n\n## This Week's Captures ({{ $json.total }} total)\n{{ $json.captures_text }}\n\n## Weekly Statistics\n- Total captures: {{ $json.total }}\n- By category: {{ $json.category_breakdown }}\n- Items needing review: {{ $json.needs_review_count }}\n\n## People Notes ({{ $json.person_count }})\n{{ $json.person_text }}\n\n## Project Updates ({{ $json.project_count }})\n{{ $json.project_text }}\n\n## Ideas Captured ({{ $json.idea_count }})\n{{ $json.idea_text }}",
+        "options": {
+          "systemMessage": "You are preparing a weekly review for a busy professional. Analyze the week's brain dumps and provide strategic insights.\n\nCreate a weekly review with:\n\n1. **Week in Review** (3-4 sentences summarizing themes)\n2. **Key People** (anyone mentioned multiple times, with context)\n3. **Project Progress** (status of active projects)\n4. **Ideas Worth Revisiting** (top 2-3 ideas from the week)\n5. **Patterns Noticed** (any recurring themes or concerns)\n6. **Suggested Focus for Next Week** (2-3 priorities)\n\nBe insightful, not just summarizing. Look for connections the person might have missed. Keep under 400 words. Format for Telegram with markdown."
+        },
+        "promptType": "define"
+      },
+      "typeVersion": 1.8
+    },
+    {
+      "id": "send-review",
+      "name": "Send Weekly Review",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1640, 300],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "📊 **Week {{ $('Prepare Review Input').first().json.week_number }} Review**\n\n{{ $json.output }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "sticky-schedule",
+      "name": "Sticky Note - Schedule",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [60, 140],
+      "parameters": {
+        "color": 4,
+        "width": 280,
+        "height": 100,
+        "content": "## Weekly Schedule\nRuns Sunday at 6:00 PM"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "sticky-data",
+      "name": "Sticky Note - Data Collection",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [500, 60],
+      "parameters": {
+        "color": 6,
+        "width": 320,
+        "height": 100,
+        "content": "## Data Collection\nFetch all category sheets for the week"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "sticky-synthesis",
+      "name": "Sticky Note - Synthesis",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [1380, 140],
+      "parameters": {
+        "color": 2,
+        "width": 300,
+        "height": 100,
+        "content": "## Claude Synthesis\nGenerate strategic weekly insights"
+      },
+      "typeVersion": 1
+    }
+  ],
+  "connections": {
+    "Sunday 6 PM": {
+      "main": [
+        [
+          {
+            "node": "Calculate Week Range",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Week Range": {
+      "main": [
+        [
+          {
+            "node": "Get Week's Log Entries",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get PERSON Entries",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get PROJECT Entries",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get IDEA Entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Week's Log Entries": {
+      "main": [
+        [
+          {
+            "node": "Filter This Week's Entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get PERSON Entries": {
+      "main": [
+        [
+          {
+            "node": "Filter PERSON This Week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get PROJECT Entries": {
+      "main": [
+        [
+          {
+            "node": "Filter PROJECT This Week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get IDEA Entries": {
+      "main": [
+        [
+          {
+            "node": "Filter IDEA This Week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter This Week's Entries": {
+      "main": [
+        [
+          {
+            "node": "Prepare Review Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter PERSON This Week": {
+      "main": [
+        [
+          {
+            "node": "Prepare Review Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter PROJECT This Week": {
+      "main": [
+        [
+          {
+            "node": "Prepare Review Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter IDEA This Week": {
+      "main": [
+        [
+          {
+            "node": "Prepare Review Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Review Input": {
+      "main": [
+        [
+          {
+            "node": "Generate Weekly Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Sonnet": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Weekly Review",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Weekly Review": {
+      "main": [
+        [
+          {
+            "node": "Send Weekly Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": [
+    {
+      "name": "second-brain"
+    },
+    {
+      "name": "weekly-review"
+    },
+    {
+      "name": "scheduled"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

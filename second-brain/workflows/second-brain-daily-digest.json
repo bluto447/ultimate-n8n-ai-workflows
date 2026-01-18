@@ -1,0 +1,513 @@
+{
+  "name": "Second Brain - Daily Digest",
+  "nodes": [
+    {
+      "id": "schedule-trigger",
+      "name": "Daily 7 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [100, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "get-yesterday-date",
+      "name": "Calculate Date Range",
+      "type": "n8n-nodes-base.set",
+      "position": [320, 300],
+      "parameters": {
+        "mode": "manual",
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "yesterday-start",
+              "name": "yesterday_start",
+              "type": "string",
+              "value": "={{ $now.minus({days: 1}).startOf('day').toISO() }}"
+            },
+            {
+              "id": "today-start",
+              "name": "today_start",
+              "type": "string",
+              "value": "={{ $now.startOf('day').toISO() }}"
+            },
+            {
+              "id": "today-end",
+              "name": "today_end",
+              "type": "string",
+              "value": "={{ $now.endOf('day').toISO() }}"
+            },
+            {
+              "id": "day-of-week",
+              "name": "day_of_week",
+              "type": "string",
+              "value": "={{ $now.toFormat('cccc') }}"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.4
+    },
+    {
+      "id": "get-recent-entries",
+      "name": "Get Recent Entries",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [540, 200],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "options": {
+          "outputFormatting": {
+            "values": "UNFORMATTED_VALUE",
+            "dateTimeRenderOption": "FORMATTED_STRING"
+          }
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "get-today-calendar",
+      "name": "Get Today's Calendar",
+      "type": "n8n-nodes-base.googleCalendar",
+      "position": [540, 400],
+      "parameters": {
+        "operation": "getAll",
+        "calendarId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "primary"
+        },
+        "returnAll": true,
+        "options": {
+          "singleEvents": true,
+          "timeMin": "={{ $('Calculate Date Range').first().json.today_start }}",
+          "timeMax": "={{ $('Calculate Date Range').first().json.today_end }}",
+          "orderBy": "startTime"
+        }
+      },
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "YOUR_GOOGLE_CALENDAR_CREDENTIAL_ID",
+          "name": "Google Calendar account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "get-pending-person",
+      "name": "Get Pending - PERSON",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [540, 600],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "PERSON"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "get-pending-project",
+      "name": "Get Pending - PROJECT",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [540, 800],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "PROJECT"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "get-pending-admin",
+      "name": "Get Pending - ADMIN",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [540, 1000],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ADMIN"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "filter-recent-entries",
+      "name": "Filter Yesterday's Entries",
+      "type": "n8n-nodes-base.code",
+      "position": [760, 200],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Filter entries from yesterday\nconst items = $input.all();\nconst yesterdayStart = new Date($('Calculate Date Range').first().json.yesterday_start);\nconst todayStart = new Date($('Calculate Date Range').first().json.today_start);\n\nconst recentEntries = items.filter(item => {\n  const timestamp = new Date(item.json.Timestamp);\n  return timestamp >= yesterdayStart && timestamp < todayStart;\n});\n\nreturn [{ json: { entries: recentEntries.map(e => e.json) } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "aggregate-pending",
+      "name": "Aggregate Pending Actions",
+      "type": "n8n-nodes-base.code",
+      "position": [980, 600],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Aggregate pending items with next_action from all category sheets\nconst allItems = $input.all();\nconst pending = [];\n\nfor (const item of allItems) {\n  // Check if item has Next Action and is active\n  if (item.json['Next Action'] && item.json['Status'] === 'active') {\n    pending.push({\n      id: item.json['ID'] || item.json['id'],\n      category: item.json['Category'] || item.json['category'],\n      summary: item.json['Summary'] || item.json['summary'],\n      next_action: item.json['Next Action'] || item.json['next_action'],\n      timestamp: item.json['Timestamp'] || item.json['timestamp']\n    });\n  }\n}\n\n// Sort by timestamp descending (most recent first)\npending.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));\n\n// Return top 10 pending actions\nreturn [{ json: { pending: pending.slice(0, 10) } }];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "merge-all-data",
+      "name": "Merge All Data",
+      "type": "n8n-nodes-base.merge",
+      "position": [1200, 300],
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition",
+        "options": {}
+      },
+      "typeVersion": 3
+    },
+    {
+      "id": "prepare-digest-input",
+      "name": "Prepare Digest Input",
+      "type": "n8n-nodes-base.code",
+      "position": [1420, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Prepare data for Claude digest generation\nconst recentEntries = $('Filter Yesterday\\'s Entries').first().json.entries || [];\nconst calendarEvents = $('Get Today\\'s Calendar').all().map(e => e.json) || [];\nconst pendingActions = $('Aggregate Pending Actions').first().json.pending || [];\nconst dayOfWeek = $('Calculate Date Range').first().json.day_of_week;\n\n// Format entries for prompt\nconst entriesText = recentEntries.length > 0 \n  ? recentEntries.map(e => `- [${e['Routed To']}] ${e['Summary']}`).join('\\n')\n  : 'No captures yesterday';\n\n// Format calendar for prompt\nconst calendarText = calendarEvents.length > 0\n  ? calendarEvents.map(e => {\n      const time = e.start?.dateTime \n        ? new Date(e.start.dateTime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })\n        : 'All day';\n      return `- ${time}: ${e.summary}`;\n    }).join('\\n')\n  : 'No events scheduled';\n\n// Format pending actions for prompt\nconst pendingText = pendingActions.length > 0\n  ? pendingActions.map(p => `- [${p.category}] ${p.next_action}`).join('\\n')\n  : 'No pending actions';\n\nreturn [{\n  json: {\n    day_of_week: dayOfWeek,\n    entries_text: entriesText,\n    entries_count: recentEntries.length,\n    calendar_text: calendarText,\n    calendar_count: calendarEvents.length,\n    pending_text: pendingText,\n    pending_count: pendingActions.length\n  }\n}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "claude-model",
+      "name": "Claude Sonnet",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "position": [1640, 400],
+      "parameters": {
+        "model": "claude-sonnet-4-20250514",
+        "options": {
+          "maxTokensToSample": 1000,
+          "temperature": 0.7
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "id": "YOUR_ANTHROPIC_CREDENTIAL_ID",
+          "name": "Anthropic account"
+        }
+      },
+      "typeVersion": 1.3
+    },
+    {
+      "id": "generate-digest",
+      "name": "Generate Digest",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [1640, 300],
+      "parameters": {
+        "text": "Generate my daily digest.\n\n## Yesterday's Captures ({{ $json.entries_count }} items)\n{{ $json.entries_text }}\n\n## Today's Calendar ({{ $json.calendar_count }} events)\n{{ $json.calendar_text }}\n\n## Pending Actions ({{ $json.pending_count }} items)\n{{ $json.pending_text }}",
+        "options": {
+          "systemMessage": "You are a personal executive assistant creating a morning briefing. Be concise, actionable, and warm. Format for Telegram (use markdown). Structure:\n\n1. **Good morning greeting** (1 line, reference day of week)\n2. **Today's Focus** (2-3 most important things based on calendar + pending actions)\n3. **Yesterday's Brain Dump** (brief thematic summary of what was captured, not a list)\n4. **Action Items** (top 3-5 prioritized next actions)\n5. **Calendar Overview** (if any meetings)\n\nKeep total length under 300 words. Use emoji sparingly but effectively."
+        },
+        "promptType": "define"
+      },
+      "typeVersion": 1.8
+    },
+    {
+      "id": "send-digest",
+      "name": "Send Digest",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1860, 300],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "sticky-schedule",
+      "name": "Sticky Note - Schedule",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [60, 140],
+      "parameters": {
+        "color": 4,
+        "width": 280,
+        "height": 100,
+        "content": "## Daily Schedule\nRuns at 7:00 AM every day"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "sticky-data-fetch",
+      "name": "Sticky Note - Data Fetch",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [500, 60],
+      "parameters": {
+        "color": 6,
+        "width": 300,
+        "height": 100,
+        "content": "## Data Collection\nFetch entries, calendar, and pending actions"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "sticky-synthesis",
+      "name": "Sticky Note - Synthesis",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [1600, 140],
+      "parameters": {
+        "color": 2,
+        "width": 300,
+        "height": 100,
+        "content": "## Claude Synthesis\nGenerate personalized morning briefing"
+      },
+      "typeVersion": 1
+    }
+  ],
+  "connections": {
+    "Daily 7 AM": {
+      "main": [
+        [
+          {
+            "node": "Calculate Date Range",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Date Range": {
+      "main": [
+        [
+          {
+            "node": "Get Recent Entries",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Today's Calendar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Pending - PERSON",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Pending - PROJECT",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Pending - ADMIN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Recent Entries": {
+      "main": [
+        [
+          {
+            "node": "Filter Yesterday's Entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pending - PERSON": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Pending Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pending - PROJECT": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Pending Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pending - ADMIN": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Pending Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Yesterday's Entries": {
+      "main": [
+        [
+          {
+            "node": "Prepare Digest Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Today's Calendar": {
+      "main": [
+        [
+          {
+            "node": "Prepare Digest Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Pending Actions": {
+      "main": [
+        [
+          {
+            "node": "Prepare Digest Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Digest Input": {
+      "main": [
+        [
+          {
+            "node": "Generate Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Sonnet": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Digest",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": [
+    {
+      "name": "second-brain"
+    },
+    {
+      "name": "digest"
+    },
+    {
+      "name": "scheduled"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

@@ -1,0 +1,619 @@
+{
+  "name": "Second Brain - Fix Command",
+  "nodes": [
+    {
+      "id": "telegram-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "position": [100, 300],
+      "webhookId": "second-brain-fix",
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "filter-fix-command",
+      "name": "Filter /fix Command",
+      "type": "n8n-nodes-base.if",
+      "position": [320, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": false,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check-fix",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              },
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/fix"
+            }
+          ]
+        }
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "parse-command",
+      "name": "Parse Fix Command",
+      "type": "n8n-nodes-base.code",
+      "position": [540, 200],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const message = $input.first().json.message.text;\nconst chatId = $input.first().json.message.chat.id;\nconst parts = message.trim().split(/\\s+/);\n\n// Expected format: /fix SB-1234567890 PERSON\nif (parts.length < 3) {\n  return [{\n    json: {\n      error: true,\n      message: 'Usage: `/fix <ID> <NEW_CATEGORY>`\\n\\nExample: `/fix SB-1234567890 PERSON`',\n      chat_id: chatId\n    }\n  }];\n}\n\nconst id = parts[1];\nconst newCategory = parts[2].toUpperCase();\nconst validCategories = ['PERSON', 'PROJECT', 'IDEA', 'ADMIN', 'INBOX'];\n\n// Validate ID format\nif (!id.startsWith('SB-')) {\n  return [{\n    json: {\n      error: true,\n      message: 'Invalid ID format. ID should start with `SB-`',\n      chat_id: chatId\n    }\n  }];\n}\n\n// Validate category\nif (!validCategories.includes(newCategory)) {\n  return [{\n    json: {\n      error: true,\n      message: `Invalid category. Use one of: ${validCategories.join(', ')}`,\n      chat_id: chatId\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    error: false,\n    id: id,\n    new_category: newCategory,\n    chat_id: chatId\n  }\n}];"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "check-error",
+      "name": "Check for Errors",
+      "type": "n8n-nodes-base.if",
+      "position": [760, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check-error",
+              "operator": {
+                "type": "boolean",
+                "operation": "false"
+              },
+              "leftValue": "={{ $json.error }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "send-error",
+      "name": "Send Error Message",
+      "type": "n8n-nodes-base.telegram",
+      "position": [980, 400],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_id }}",
+        "text": "❌ {{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "find-in-log",
+      "name": "Find Entry in Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [980, 200],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "ID",
+              "lookupValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "check-found",
+      "name": "Check Entry Found",
+      "type": "n8n-nodes-base.if",
+      "position": [1200, 200],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check-found",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.ID }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "send-not-found",
+      "name": "Send Not Found",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1420, 400],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $('Parse Fix Command').first().json.chat_id }}",
+        "text": "❌ Entry `{{ $('Parse Fix Command').first().json.id }}` not found in the log.",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "store-original-data",
+      "name": "Store Original Data",
+      "type": "n8n-nodes-base.set",
+      "position": [1420, 200],
+      "parameters": {
+        "mode": "manual",
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "id",
+              "name": "id",
+              "type": "string",
+              "value": "={{ $json.ID }}"
+            },
+            {
+              "id": "original-category",
+              "name": "original_category",
+              "type": "string",
+              "value": "={{ $json['Routed To'] }}"
+            },
+            {
+              "id": "new-category",
+              "name": "new_category",
+              "type": "string",
+              "value": "={{ $('Parse Fix Command').first().json.new_category }}"
+            },
+            {
+              "id": "summary",
+              "name": "summary",
+              "type": "string",
+              "value": "={{ $json.Summary }}"
+            },
+            {
+              "id": "chat-id",
+              "name": "chat_id",
+              "type": "number",
+              "value": "={{ $('Parse Fix Command').first().json.chat_id }}"
+            },
+            {
+              "id": "row-number",
+              "name": "row_number",
+              "type": "number",
+              "value": "={{ $json.row_number }}"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.4
+    },
+    {
+      "id": "find-in-old-sheet",
+      "name": "Find in Original Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [1640, 200],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.original_category }}"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "ID",
+              "lookupValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "add-to-new-sheet",
+      "name": "Add to New Category Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [1860, 200],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Store Original Data').first().json.new_category }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $json.ID }}",
+            "Timestamp": "={{ $json.Timestamp }}",
+            "Raw Input": "={{ $json['Raw Input'] }}",
+            "Summary": "={{ $json.Summary }}",
+            "Category": "={{ $('Store Original Data').first().json.new_category }}",
+            "Confidence": "={{ $json.Confidence }}",
+            "Entities": "={{ $json.Entities }}",
+            "Next Action": "={{ $json['Next Action'] }}",
+            "Needs Review": "false",
+            "Input Type": "={{ $json['Input Type'] }}",
+            "Status": "active"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "delete-from-old-sheet",
+      "name": "Delete from Original Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [2080, 200],
+      "parameters": {
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Store Original Data').first().json.original_category }}"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "ID",
+              "lookupValue": "={{ $('Store Original Data').first().json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "update-log",
+      "name": "Update Log Entry",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [2300, 200],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Routed To": "={{ $('Store Original Data').first().json.new_category }}",
+            "Fixed": "true",
+            "Original Category": "={{ $('Store Original Data').first().json.original_category }}"
+          }
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "ID",
+              "lookupValue": "={{ $('Store Original Data').first().json.id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "send-success",
+      "name": "Send Success Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "position": [2520, 200],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $('Store Original Data').first().json.chat_id }}",
+        "text": "✅ Entry reclassified!\n\n📝 {{ $('Store Original Data').first().json.summary }}\n\n📦 {{ $('Store Original Data').first().json.original_category }} → **{{ $('Store Original Data').first().json.new_category }}**\n\n`{{ $('Store Original Data').first().json.id }}`",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "sticky-trigger",
+      "name": "Sticky Note - Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [60, 140],
+      "parameters": {
+        "color": 4,
+        "width": 280,
+        "height": 100,
+        "content": "## /fix Command\nReclassify misrouted entries"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "sticky-validation",
+      "name": "Sticky Note - Validation",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [500, 60],
+      "parameters": {
+        "color": 6,
+        "width": 300,
+        "height": 100,
+        "content": "## Parse & Validate\nCheck command format and category"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "sticky-update",
+      "name": "Sticky Note - Update",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [1820, 60],
+      "parameters": {
+        "color": 3,
+        "width": 440,
+        "height": 100,
+        "content": "## Move Entry\nAdd to new sheet, delete from old, update log"
+      },
+      "typeVersion": 1
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filter /fix Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter /fix Command": {
+      "main": [
+        [
+          {
+            "node": "Parse Fix Command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Parse Fix Command": {
+      "main": [
+        [
+          {
+            "node": "Check for Errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check for Errors": {
+      "main": [
+        [
+          {
+            "node": "Find Entry in Log",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Error Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Entry in Log": {
+      "main": [
+        [
+          {
+            "node": "Check Entry Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Entry Found": {
+      "main": [
+        [
+          {
+            "node": "Store Original Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Not Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Original Data": {
+      "main": [
+        [
+          {
+            "node": "Find in Original Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find in Original Sheet": {
+      "main": [
+        [
+          {
+            "node": "Add to New Category Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to New Category Sheet": {
+      "main": [
+        [
+          {
+            "node": "Delete from Original Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete from Original Sheet": {
+      "main": [
+        [
+          {
+            "node": "Update Log Entry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Log Entry": {
+      "main": [
+        [
+          {
+            "node": "Send Success Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": [
+    {
+      "name": "second-brain"
+    },
+    {
+      "name": "fix"
+    },
+    {
+      "name": "telegram"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

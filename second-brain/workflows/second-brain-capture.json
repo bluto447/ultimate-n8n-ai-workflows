@@ -1,0 +1,577 @@
+{
+  "name": "Second Brain - Capture",
+  "nodes": [
+    {
+      "id": "telegram-trigger",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "position": [100, 300],
+      "webhookId": "second-brain-capture",
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "is-voice-message",
+      "name": "Is Voice Message",
+      "type": "n8n-nodes-base.switch",
+      "position": [320, 300],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "voice",
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "voice-check",
+                    "operator": {
+                      "type": "object",
+                      "operation": "exists",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.message.voice }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true
+            },
+            {
+              "outputKey": "text",
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "text-check",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    },
+                    "leftValue": "={{ $json.message.text }}",
+                    "rightValue": ""
+                  }
+                ]
+              },
+              "renameOutput": true
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "typeVersion": 3.2
+    },
+    {
+      "id": "download-voice",
+      "name": "Download Voice File",
+      "type": "n8n-nodes-base.telegram",
+      "position": [540, 200],
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ $json.message.voice.file_id }}"
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "transcribe-audio",
+      "name": "Transcribe Audio",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "position": [760, 200],
+      "parameters": {
+        "resource": "audio",
+        "operation": "transcribe",
+        "options": {
+          "language": "en",
+          "temperature": 0
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI account"
+        }
+      },
+      "typeVersion": 1.8
+    },
+    {
+      "id": "merge-text",
+      "name": "Prepare Input",
+      "type": "n8n-nodes-base.set",
+      "position": [980, 300],
+      "parameters": {
+        "mode": "manual",
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "raw-input",
+              "name": "raw_input",
+              "type": "string",
+              "value": "={{ $('Is Voice Message').first().json.message?.text || $('Transcribe Audio').first().json.text || '' }}"
+            },
+            {
+              "id": "input-type",
+              "name": "input_type",
+              "type": "string",
+              "value": "={{ $('Is Voice Message').first().json.message?.voice ? 'voice' : 'text' }}"
+            },
+            {
+              "id": "chat-id",
+              "name": "chat_id",
+              "type": "number",
+              "value": "={{ $('Telegram Trigger').first().json.message.chat.id }}"
+            },
+            {
+              "id": "timestamp",
+              "name": "timestamp",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            },
+            {
+              "id": "user-name",
+              "name": "user_name",
+              "type": "string",
+              "value": "={{ $('Telegram Trigger').first().json.message.from.first_name || 'User' }}"
+            }
+          ]
+        }
+      },
+      "typeVersion": 3.4
+    },
+    {
+      "id": "filter-empty",
+      "name": "Filter Empty Input",
+      "type": "n8n-nodes-base.if",
+      "position": [1200, 300],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "check-input",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              },
+              "leftValue": "={{ $json.raw_input }}",
+              "rightValue": ""
+            }
+          ]
+        }
+      },
+      "typeVersion": 2.2
+    },
+    {
+      "id": "classify-claude",
+      "name": "Classify with Claude",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "position": [1420, 300],
+      "parameters": {
+        "model": "claude-3-5-haiku-20241022",
+        "options": {
+          "maxTokensToSample": 500,
+          "temperature": 0.1
+        }
+      },
+      "credentials": {
+        "anthropicApi": {
+          "id": "YOUR_ANTHROPIC_CREDENTIAL_ID",
+          "name": "Anthropic account"
+        }
+      },
+      "typeVersion": 1.3
+    },
+    {
+      "id": "classification-agent",
+      "name": "Classification Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "position": [1420, 200],
+      "parameters": {
+        "text": "={{ $json.raw_input }}",
+        "options": {
+          "systemMessage": "You are a Second Brain classifier. Your job is to analyze incoming thoughts, notes, and ideas and categorize them for storage.\n\n## Categories\n\n- **PERSON**: Information about a specific person - their preferences, background, relationship notes, things they mentioned, contact details, or anything that would help remember them better. Examples: \"John prefers tea over coffee\", \"Sarah's birthday is March 15\", \"Mike mentioned he's looking for a new job\"\n\n- **PROJECT**: Anything related to ongoing work, tasks, initiatives, or goals. Includes project ideas, status updates, blockers, deliverables, deadlines. Examples: \"Need to finish the Q4 report by Friday\", \"Website redesign - consider adding dark mode\", \"App launch checklist\"\n\n- **IDEA**: Creative insights, business ideas, shower thoughts, hypotheses, inventions, content ideas, things to explore later. No immediate action required. Examples: \"What if we combined X with Y?\", \"Article idea: The future of remote work\", \"Random thought about improving checkout flow\"\n\n- **ADMIN**: Logistics, appointments, reminders, errands, purchases, household tasks, administrative items. Examples: \"Dentist appointment Tuesday 2pm\", \"Buy milk and eggs\", \"Renew passport before June\", \"Pay electricity bill\"\n\n- **INBOX**: Use ONLY when the input is truly ambiguous and doesn't fit any category above. This should be rare (<10% of inputs).\n\n## Output Format\n\nRespond with ONLY valid JSON (no markdown, no explanation):\n\n{\n  \"category\": \"PERSON\" | \"PROJECT\" | \"IDEA\" | \"ADMIN\" | \"INBOX\",\n  \"confidence\": 0.0-1.0,\n  \"summary\": \"Brief 1-2 sentence summary of the core content\",\n  \"entities\": [\"extracted names, projects, dates, or key terms\"],\n  \"next_action\": \"Specific next step if actionable, null if not\",\n  \"needs_review\": true | false\n}\n\n## Rules\n\n1. Set confidence based on how clearly the input fits a category:\n   - 0.9-1.0: Obviously fits one category\n   - 0.7-0.9: Likely fits, minor ambiguity\n   - 0.5-0.7: Could fit multiple categories\n   - <0.5: Very unclear, use INBOX\n\n2. Set needs_review = true if:\n   - confidence < 0.6\n   - Input mentions multiple distinct topics\n   - Input is very short or cryptic\n\n3. For next_action:\n   - Be specific: \"Email John about meeting\" not \"Follow up\"\n   - Use null for ideas/observations with no clear action\n   - Start with a verb\n\n4. For entities:\n   - Extract proper nouns (names, companies, places)\n   - Extract dates and times\n   - Extract project names or product names\n   - Keep the list focused (max 5 items)\n\n5. For summary:\n   - Capture the essence, not just repeat the input\n   - If voice transcription, clean up filler words\n   - Keep under 100 characters if possible"
+        },
+        "promptType": "define"
+      },
+      "typeVersion": 1.8
+    },
+    {
+      "id": "parse-classification",
+      "name": "Parse Classification",
+      "type": "n8n-nodes-base.code",
+      "position": [1640, 300],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Parse Claude's JSON response\nconst items = $input.all();\nconst results = [];\n\nfor (const item of items) {\n  const response = item.json.output || item.json.text || '';\n  let parsed;\n\n  try {\n    // Extract JSON from response (handle markdown code blocks)\n    let jsonStr = response;\n    if (response.includes('```json')) {\n      jsonStr = response.split('```json')[1].split('```')[0].trim();\n    } else if (response.includes('```')) {\n      jsonStr = response.split('```')[1].split('```')[0].trim();\n    }\n    parsed = JSON.parse(jsonStr);\n  } catch (e) {\n    // Fallback if parsing fails\n    parsed = {\n      category: 'INBOX',\n      confidence: 0.3,\n      summary: $('Prepare Input').first().json.raw_input.substring(0, 100),\n      entities: [],\n      next_action: null,\n      needs_review: true,\n      parse_error: e.message\n    };\n  }\n\n  // Validate category\n  const validCategories = ['PERSON', 'PROJECT', 'IDEA', 'ADMIN', 'INBOX'];\n  if (!validCategories.includes(parsed.category)) {\n    parsed.category = 'INBOX';\n    parsed.needs_review = true;\n  }\n\n  // Ensure confidence is a number between 0 and 1\n  if (typeof parsed.confidence !== 'number' || parsed.confidence < 0 || parsed.confidence > 1) {\n    parsed.confidence = 0.5;\n  }\n\n  // Set needs_review based on confidence if not already set\n  if (parsed.needs_review === undefined) {\n    parsed.needs_review = parsed.confidence < 0.6;\n  }\n\n  // Merge with original data\n  results.push({\n    json: {\n      ...parsed,\n      raw_input: $('Prepare Input').first().json.raw_input,\n      input_type: $('Prepare Input').first().json.input_type,\n      chat_id: $('Prepare Input').first().json.chat_id,\n      timestamp: $('Prepare Input').first().json.timestamp,\n      user_name: $('Prepare Input').first().json.user_name,\n      id: `SB-${Date.now()}`\n    }\n  });\n}\n\nreturn results;"
+      },
+      "typeVersion": 2
+    },
+    {
+      "id": "save-to-category-sheet",
+      "name": "Save to Category Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [1860, 300],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.category }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $json.id }}",
+            "Timestamp": "={{ $json.timestamp }}",
+            "Raw Input": "={{ $json.raw_input }}",
+            "Summary": "={{ $json.summary }}",
+            "Category": "={{ $json.category }}",
+            "Confidence": "={{ $json.confidence }}",
+            "Entities": "={{ JSON.stringify($json.entities || []) }}",
+            "Next Action": "={{ $json.next_action || '' }}",
+            "Needs Review": "={{ $json.needs_review }}",
+            "Input Type": "={{ $json.input_type }}",
+            "Status": "active"
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "log-to-inbox",
+      "name": "Log to Audit Trail",
+      "type": "n8n-nodes-base.googleSheets",
+      "position": [2080, 300],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $json.id }}",
+            "Timestamp": "={{ $json.timestamp }}",
+            "Summary": "={{ $json.summary }}",
+            "Routed To": "={{ $json.category }}",
+            "Confidence": "={{ $json.confidence }}",
+            "Needs Review": "={{ $json.needs_review }}",
+            "Fixed": "false",
+            "Original Category": ""
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "typeVersion": 4.5
+    },
+    {
+      "id": "send-confirmation",
+      "name": "Send Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "position": [2300, 300],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.needs_review ? '\\u26A0\\uFE0F' : '\\u2705' }} Captured to **{{ $json.category }}**\n\n\\uD83D\\uDCDD {{ $json.summary }}{{ $json.next_action ? '\\n\\n\\u27A1\\uFE0F Next: ' + $json.next_action : '' }}{{ $json.needs_review ? '\\n\\n_Low confidence - may need review_' : '' }}\n\n`{{ $json.id }}`",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "send-unsupported",
+      "name": "Send Unsupported Message",
+      "type": "n8n-nodes-base.telegram",
+      "position": [540, 420],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "Sorry, I can only process text and voice messages. Please send your thought as text or a voice memo.",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      },
+      "typeVersion": 1.2
+    },
+    {
+      "id": "sticky-trigger",
+      "name": "Sticky Note - Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [60, 140],
+      "parameters": {
+        "color": 4,
+        "width": 280,
+        "height": 100,
+        "content": "## Telegram Trigger\nReceives text and voice messages"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "sticky-voice",
+      "name": "Sticky Note - Voice Processing",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [500, 60],
+      "parameters": {
+        "color": 6,
+        "width": 300,
+        "height": 100,
+        "content": "## Voice Processing\nDownload and transcribe with Whisper"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "sticky-classify",
+      "name": "Sticky Note - Classification",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [1380, 60],
+      "parameters": {
+        "color": 2,
+        "width": 300,
+        "height": 100,
+        "content": "## Claude Classification\nCategorize into PERSON/PROJECT/IDEA/ADMIN/INBOX"
+      },
+      "typeVersion": 1
+    },
+    {
+      "id": "sticky-storage",
+      "name": "Sticky Note - Storage",
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [1820, 140],
+      "parameters": {
+        "color": 3,
+        "width": 520,
+        "height": 100,
+        "content": "## Google Sheets Storage\nSave to category sheet and audit log"
+      },
+      "typeVersion": 1
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Is Voice Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Voice Message": {
+      "main": [
+        [
+          {
+            "node": "Download Voice File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Unsupported Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Voice File": {
+      "main": [
+        [
+          {
+            "node": "Transcribe Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe Audio": {
+      "main": [
+        [
+          {
+            "node": "Prepare Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Input": {
+      "main": [
+        [
+          {
+            "node": "Filter Empty Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Empty Input": {
+      "main": [
+        [
+          {
+            "node": "Classification Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Classify with Claude": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classification Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classification Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Classification": {
+      "main": [
+        [
+          {
+            "node": "Save to Category Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Category Sheet": {
+      "main": [
+        [
+          {
+            "node": "Log to Audit Trail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Audit Trail": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": [
+    {
+      "name": "second-brain"
+    },
+    {
+      "name": "capture"
+    },
+    {
+      "name": "telegram"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
