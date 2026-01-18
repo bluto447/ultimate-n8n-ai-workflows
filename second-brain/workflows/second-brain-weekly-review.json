@@ -61,7 +61,7 @@
         "documentId": {
           "__rl": true,
           "mode": "id",
-          "value": "YOUR_SPREADSHEET_ID"
+          "value": "1nedO8n0Sw22-A2l_hNZweT_fKnaY-RgtZqxZeb-v4a0"
         },
         "sheetName": {
           "__rl": true,
@@ -88,7 +88,7 @@
         "documentId": {
           "__rl": true,
           "mode": "id",
-          "value": "YOUR_SPREADSHEET_ID"
+          "value": "1nedO8n0Sw22-A2l_hNZweT_fKnaY-RgtZqxZeb-v4a0"
         },
         "sheetName": {
           "__rl": true,
@@ -115,7 +115,7 @@
         "documentId": {
           "__rl": true,
           "mode": "id",
-          "value": "YOUR_SPREADSHEET_ID"
+          "value": "1nedO8n0Sw22-A2l_hNZweT_fKnaY-RgtZqxZeb-v4a0"
         },
         "sheetName": {
           "__rl": true,
@@ -142,7 +142,7 @@
         "documentId": {
           "__rl": true,
           "mode": "id",
-          "value": "YOUR_SPREADSHEET_ID"
+          "value": "1nedO8n0Sw22-A2l_hNZweT_fKnaY-RgtZqxZeb-v4a0"
         },
         "sheetName": {
           "__rl": true,
@@ -255,7 +255,7 @@
       "position": [1640, 300],
       "parameters": {
         "operation": "sendMessage",
-        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "chatId": "+p8ra2qBH9i80Yzlh",
         "text": "📊 **Week {{ $('Prepare Review Input').first().json.week_number }} Review**\n\n{{ $json.output }}",
         "additionalFields": {
           "parse_mode": "Markdown"
